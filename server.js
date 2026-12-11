@@ -12,8 +12,8 @@ app.get("/health", (_req,res) => res.json({ok:true}));
 app.use(express.static("public"));
 
 const rooms = new Map();
-const SUITS = ["🟦","🟨","🟥","🟩"];
-const SUIT_POWER = {"🟦":1,"🟨":2,"🟥":3,"🟩":4};
+const SUITS = ["☁","★","☾","☀"];
+const SUIT_POWER = {"☁":1,"★":2,"☾":3,"☀":4};
 const HAND_NAMES = ["패스","싱글","페어","트리플","스트레이트","플러시","풀하우스","포카드","스트레이트 플러시"];
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const randId = () => crypto.randomBytes(8).toString("hex");
@@ -101,18 +101,26 @@ function startTimer(r){
 }
 function startTrickTurn(r, id){
   r.turnId=id;
-  if(!r.turnId){endRound(r);return;}
+  if(!r.turnId){endRound(r,null);return;}
   startTimer(r);notifyStates(r);
   const p=r.players.get(id);
   if(p?.bot) setTimeout(()=>botMove(r,p),650);
 }
-function endRound(r){
+function endRound(r,winnerId){
   stopTimer(r);r.roundOver=true;
-  const remaining=[...r.players.values()].filter(p=>!p.finished).sort((a,b)=>a.hand.length-b.hand.length);
-  remaining.forEach(p=>{p.finished=true;p.finishOrder=r.finishOrder++;});
-  const ranked=[...r.players.values()].sort((a,b)=>(a.finishOrder??99)-(b.finishOrder??99));
-  const rewards=[12,8,5,3];
-  const results=ranked.map((p,i)=>{const reward=rewards[i]||0;p.coins+=reward;return {id:p.id,name:p.name,place:i+1,reward,coins:p.coins};});
+  const winner=r.players.get(winnerId);
+  const others=[...r.players.values()].filter(p=>p.id!==winnerId)
+    .sort((a,b)=>a.hand.length-b.hand.length);
+  const ranked=winner?[winner,...others]:others;
+  const loss = p => p.hand.length * 2 ** p.hand.filter(t=>t.n===2).length;
+  const totalRemaining=ranked.slice(2).reduce((sum,p)=>sum+loss(p),0);
+  const secondReward=Math.floor(totalRemaining/4);
+  const results=ranked.map((p,i)=>{
+    const delta=i===0?totalRemaining-secondReward:i===1?secondReward:-loss(p);
+    p.coins+=delta;
+    p.finished=true;p.finishOrder=i;
+    return {id:p.id,name:p.name,place:i+1,delta,coins:p.coins,remaining:p.hand.length};
+  });
   r.roundResults=results;
   r.roundScores.push(results);
   if(r.round>=r.rounds)r.gameOver=true;
@@ -125,7 +133,7 @@ function beginRound(r){
   const deck=createDeck(active.length);
   const per=Math.floor(deck.length/active.length);
   active.forEach((p,i)=>{p.hand=deck.slice(i*per,(i+1)*per);p.finished=false;p.finishOrder=null;});
-  const starter=active.reduce((best,p)=>p.hand.some(t=>t.n===1&&t.s==="🟦")?p:best,active[0]);
+  const starter=active.reduce((best,p)=>p.hand.some(t=>t.n===1&&t.s==="☁")?p:best,active[0]);
   r.turnId=starter.id;r.started=true;
   io.to(r.code).emit("game:round-started",{round:r.round,rounds:r.rounds,first:starter.name});
   startTrickTurn(r,starter.id);
@@ -156,7 +164,7 @@ function doPlay(r,id,ids){
   stopTimer(r);const keys=new Set(cards.map(t=>t.id));p.hand=p.hand.filter(t=>!keys.has(t.id));
   r.trick={owner:id,...e};r.passed.clear();
   io.to(r.code).emit("game:played",{player:p.name,handName:e.name,count:cards.length});
-  if(!p.hand.length){p.finished=true;p.finishOrder=r.finishOrder++;if([...r.players.values()].filter(x=>!x.finished).length<=1){endRound(r);return {ok:true};}}
+  if(!p.hand.length){p.finished=true;p.finishOrder=r.finishOrder++;endRound(r,id);return {ok:true};}
   startTrickTurn(r,nextActive(r,id));
   return {ok:true};
 }
