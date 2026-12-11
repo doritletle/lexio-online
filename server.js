@@ -46,8 +46,8 @@ function notifyStates(r){
     passed:[...r.passed],players:[...r.players.values()].map(x=>({id:x.id,name:x.name,bot:x.bot,coins:x.coins,remaining:x.hand.length,finished:x.finished})),
     roundOver:r.roundOver,gameOver:r.gameOver,roundResults:r.roundResults||[]});
 }
-function createDeck(playerCount){
-  const max = playerCount===3 ? 9 : 13;
+function createDeck(){
+  const max = 13;
   const deck=[];
   for(const s of SUITS) for(let n=1;n<=max;n++) deck.push({s,n,id:`${s}${n}`});
   for(let i=deck.length-1;i>0;i--){const j=crypto.randomInt(i+1);[deck[i],deck[j]]=[deck[j],deck[i]];}
@@ -72,8 +72,10 @@ function evaluate(cards){
   else if(cards.length===5&&groups[0].c===3&&groups[1].c===2)rank=6;
   else if(cards.length===5&&flush)rank=5;
   else if(cards.length===5&&straight)rank=4;
-  if(rank)tie=[...(rank===6||rank===7?groups.map(g=>power(g.n)):numbers),...symbols];
-  else return null;
+  if(!rank)return null;
+  if(rank===3||rank===6||rank===7)tie=[power(groups[0].n)];
+  else if(rank===4)tie=[numbers[0],symbols[0]];
+  else tie=[...numbers,...symbols];
   return {rank,tie,name:HAND_NAMES[rank],combo:a.map(t=>({s:t.s,n:t.n}))};
 }
 function compareEval(a,b){
@@ -136,10 +138,11 @@ function endRound(r,winnerId){
 function beginRound(r){
   stopTimer(r);r.roundOver=false;r.publicPlayed=[];r.trick=null;r.passed=new Set();r.finishOrder=0;r.roundResults=[];
   const active=[...r.players.values()];
-  const deck=createDeck(active.length);
+  if(active.length!==4) throw new Error("Four players required");
+  const deck=createDeck();
   const per=Math.floor(deck.length/active.length);
   active.forEach((p,i)=>{p.hand=deck.slice(i*per,(i+1)*per);p.finished=false;p.finishOrder=null;});
-  const starter=active.reduce((best,p)=>p.hand.some(t=>t.n===1&&t.s==="☁")?p:best,active[0]);
+  const starter=active.reduce((best,p)=>p.hand.some(t=>t.n===3&&t.s==="☁")?p:best,active[0]);
   r.turnId=starter.id;r.started=true;
   io.to(r.code).emit("game:round-started",{round:r.round,rounds:r.rounds,first:starter.name});
   startTrickTurn(r,starter.id);
@@ -246,7 +249,6 @@ io.on("connection",socket=>{
   socket.on("room:start",(cb=()=>{})=>{
     const r=roomFor(socket);if(!r||r.hostId!==socket.id)return cb({ok:false,error:"방장만 시작할 수 있어."});
     if(r.started)return cb({ok:false,error:"이미 시작했어."});
-    if(r.players.size<2)return cb({ok:false,error:"최소 2명이 필요해. AI를 추가할 수도 있어."});
     if([...r.players.values()].some(p=>!p.ready))return cb({ok:false,error:"모든 플레이어가 준비해야 해."});
     while(r.players.size<4)addBot(r);r.round=1;r.roundScores=[];r.players.forEach(p=>{p.coins=64;});beginRound(r);broadcastRoom(r);cb({ok:true});
   });
