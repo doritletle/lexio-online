@@ -113,6 +113,7 @@ function startTrickTurn(r, id){
   if(p?.bot) setTimeout(()=>botMove(r,p),650);
 }
 function endRound(r,winnerId){
+  if(r.roundOver)return;
   stopTimer(r);r.roundOver=true;
   const winner=r.players.get(winnerId);
   const others=[...r.players.values()].filter(p=>p.id!==winnerId)
@@ -133,6 +134,7 @@ function endRound(r,winnerId){
   r.roundScores.push(results);
   if(r.round>=r.rounds)r.gameOver=true;
   notifyStates(r);
+  if(!r.gameOver){nextRound(r);return;}
   io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:r.gameOver,final:[...r.players.values()].sort((a,b)=>b.coins-a.coins).map(p=>({name:p.name,coins:p.coins,place:1+[...r.players.values()].filter(q=>q.coins>p.coins).length}))});
 }
 function beginRound(r){
@@ -152,6 +154,7 @@ function doPass(r,id,automatic=false){
   stopTimer(r);r.passed.add(id);
   const active=[...r.players.values()].filter(p=>!p.finished);
   const canPlay=active.filter(p=>!r.passed.has(p.id));
+  io.to(r.code).emit("game:pass",{player:r.players.get(id)?.name,automatic});
   if(canPlay.length===0||canPlay.every(p=>p.id===r.trick?.owner)){
     const owner=r.trick?.owner;
     r.passed.clear();r.trick=null;
@@ -159,7 +162,6 @@ function doPass(r,id,automatic=false){
     io.to(r.code).emit("game:trick-cleared",{message:"새로운 제출 차례야."});
     startTrickTurn(r,lead);
   }else{
-    io.to(r.code).emit("game:pass",{player:r.players.get(id)?.name,automatic});
     startTrickTurn(r,nextActive(r,id));
   }
 }
@@ -172,7 +174,7 @@ function doPlay(r,id,ids){
   if(r.trick&&!sameLengthBeats(cards,r.trick))return {ok:false,error:"현재 족보보다 높은 같은 장수의 조합을 내야 해."};
   stopTimer(r);const keys=new Set(cards.map(t=>t.id));p.hand=p.hand.filter(t=>!keys.has(t.id));
   r.publicPlayed.push(...cards);r.trick={owner:id,...e};r.passed.clear();
-  io.to(r.code).emit("game:played",{player:p.name,handName:e.name,count:cards.length});
+  io.to(r.code).emit("game:played",{player:p.name,handName:e.name,count:cards.length,tiles:e.combo});
   if(!p.hand.length){p.finished=true;p.finishOrder=r.finishOrder++;endRound(r,id);return {ok:true};}
   startTrickTurn(r,nextActive(r,id));
   return {ok:true};
@@ -262,6 +264,7 @@ io.on("connection",socket=>{
   });
   socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver)return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
   socket.on("game:again",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false});r.gameOver=false;r.round=1;r.roundScores=[];r.players.forEach(p=>p.coins=64);beginRound(r);cb({ok:true});});
+  socket.on("game:lobby",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false,error:"방장만 대기실로 돌아갈 수 있어."});stopTimer(r);r.started=false;r.gameOver=false;r.roundOver=false;r.round=0;r.trick=null;r.turnId=null;r.passed.clear();r.roundResults=[];r.roundScores=[];r.players.forEach(p=>{p.hand=[];p.coins=64;p.finished=false;p.ready=p.host||p.bot;});broadcastRoom(r);cb({ok:true});});
   socket.on("disconnect",()=>{const r=roomFor(socket);if(!r)return;stopTimer(r);r.players.delete(socket.id);if(!r.players.size){rooms.delete(r.code);return;}if(r.hostId===socket.id){const next=[...r.players.values()].find(p=>!p.bot);if(next){r.hostId=next.id;next.host=true;}}broadcastRoom(r);});
 });
 server.listen(PORT,"0.0.0.0",()=>console.log(`Lexio server listening on ${PORT}`));
