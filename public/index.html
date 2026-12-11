@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>렉시오 친구방</title>
+  <style>
+    :root{color-scheme:dark;--bg:#10151d;--panel:#1b2430;--panel2:#222e3c;--line:#354456;--text:#eef3f8;--muted:#aab7c6;--accent:#e3b65b;--green:#70c69b;--red:#f18b82}
+    *{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#253447 0,#10151d 55%);color:var(--text);font-family:system-ui,-apple-system,"Malgun Gothic",sans-serif;min-height:100vh;padding:28px 16px}
+    .wrap{width:min(760px,100%);margin:auto}.brand{font-size:13px;letter-spacing:.18em;color:var(--accent);font-weight:800}.hero{margin:8px 0 24px}.hero h1{font-size:clamp(30px,6vw,44px);margin:4px 0}.hero p{color:var(--muted);margin:0}
+    .panel{background:rgba(27,36,48,.94);border:1px solid var(--line);border-radius:18px;padding:22px;margin:14px 0;box-shadow:0 16px 40px #0003}
+    h2{font-size:18px;margin:0 0 16px}.row{display:flex;gap:10px;flex-wrap:wrap}.field{flex:1;min-width:180px}label{display:block;font-size:13px;color:var(--muted);margin:0 0 7px}
+    input{width:100%;border:1px solid var(--line);background:#111923;color:var(--text);border-radius:10px;padding:13px 14px;font-size:16px;outline:none}input:focus{border-color:var(--accent)}
+    button{border:0;border-radius:10px;padding:12px 16px;font-size:15px;font-weight:750;cursor:pointer;background:var(--accent);color:#1c1a14}button.secondary{background:var(--panel2);border:1px solid var(--line);color:var(--text)}button:disabled{opacity:.4;cursor:not-allowed}
+    .actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.status{color:var(--muted);font-size:14px;min-height:22px;margin-top:12px}.status.error{color:var(--red)}.status.ok{color:var(--green)}
+    .hidden{display:none!important}.code{font-size:30px;letter-spacing:.2em;color:var(--accent);font-weight:850;margin:4px 0 12px}.players{display:grid;gap:9px}.player{display:flex;align-items:center;justify-content:space-between;background:#111923;border:1px solid var(--line);padding:13px 14px;border-radius:11px}.tag{font-size:12px;color:var(--muted);border:1px solid var(--line);border-radius:99px;padding:4px 8px}.tag.ready{color:var(--green);border-color:#386b56}.tag.wait{color:var(--accent)}
+    .hint{font-size:13px;color:var(--muted);line-height:1.6}.gamebox{padding:16px;background:#111923;border:1px dashed var(--line);border-radius:12px;margin-top:14px}.foot{font-size:12px;color:#8190a1;text-align:center;margin:24px 0}
+    @media(max-width:520px){body{padding:20px 12px}.panel{padding:17px}.row>*{min-width:100%}.actions button{flex:1}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="brand">LEXIO · PRIVATE ROOM</div>
+  <header class="hero"><h1>렉시오 친구방</h1><p>초대 코드로 친구들과 함께 접속하세요.</p></header>
+
+  <section class="panel" id="entry">
+    <h2>플레이어 입장</h2>
+    <div class="field"><label for="nickname">닉네임</label><input id="nickname" maxlength="12" placeholder="닉네임 입력" autocomplete="nickname"></div>
+    <div class="row" style="margin-top:14px">
+      <button id="createBtn">새 방 만들기</button>
+      <div class="field"><label for="roomCode">초대 코드</label><input id="roomCode" maxlength="6" placeholder="6자리 코드" autocapitalize="characters"></div>
+      <button class="secondary" id="joinBtn" style="align-self:end">코드로 참가</button>
+    </div>
+    <div class="status" id="entryStatus" aria-live="polite"></div>
+  </section>
+
+  <section class="panel hidden" id="lobby">
+    <div class="row" style="justify-content:space-between;align-items:start">
+      <div><h2>대기실</h2><div class="hint">친구에게 아래 초대 코드를 공유하세요.</div><div class="code" id="shownCode">------</div></div>
+      <button class="secondary" id="copyBtn">코드 복사</button>
+    </div>
+    <h2 style="margin-top:16px">참가자 <span class="hint" id="count"></span></h2>
+    <div class="players" id="players"></div>
+    <div class="actions">
+      <button id="readyBtn" class="secondary">준비하기</button>
+      <button id="startBtn" disabled>게임 시작</button>
+      <button id="leaveBtn" class="secondary">방 나가기</button>
+    </div>
+    <div class="status" id="lobbyStatus" aria-live="polite"></div>
+    <div class="gamebox hidden" id="gameBox">
+      <strong>게임 시작 알림</strong>
+      <p class="hint" id="gameMessage">게임 시작 요청이 전달됐습니다.</p>
+      <div class="actions"><button class="secondary" id="testPlayBtn">제출 (연결 테스트)</button><button class="secondary" id="testPassBtn">패스 (연결 테스트)</button></div>
+      <p class="hint">현재는 접속·대기실 연결 테스트 단계입니다. 실제 타일 규칙과 AI 플레이는 아직 구현되지 않았습니다.</p>
+    </div>
+  </section>
+  <p class="foot">초대 코드가 있는 친구만 참가할 수 있습니다. 최대 4명.</p>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const socket = io();
+  let myId = null, room = null, isReady = false, isHost = false;
+  const status = (id, msg, kind='') => { const el=$(id); el.textContent=msg; el.className='status '+kind; };
+  const nickname = () => $('nickname').value.trim().slice(0,12) || '플레이어';
+  const showLobby = () => { $('entry').classList.add('hidden'); $('lobby').classList.remove('hidden'); };
+  const showEntry = () => { $('lobby').classList.add('hidden'); $('entry').classList.remove('hidden'); $('gameBox').classList.add('hidden'); room=null; };
+  socket.on('connect', () => { myId=socket.id; status('entryStatus','서버에 연결됐어요. 방을 만들거나 초대 코드로 참가하세요.','ok'); });
+  socket.on('connect_error', () => status('entryStatus','서버 연결에 실패했어요. 잠시 후 새로고침해 주세요.','error'));
+  socket.on('room:update', data => {
+    room=data; $('shownCode').textContent=data.code; $('count').textContent=`(${data.players.length}/4)`;
+    const me=data.players.find(p=>p.id===myId); if(me){isReady=me.ready;isHost=me.host;}
+    $('players').innerHTML='';
+    data.players.forEach((p,i)=>{
+      const item=document.createElement('div'); item.className='player';
+      const name=document.createElement('span'); name.textContent=(i+1)+'. '+p.name+(p.host?' · 방장':'');
+      const tag=document.createElement('span'); tag.className='tag '+(p.ready?'ready':'wait'); tag.textContent=p.ready?'준비 완료':'대기 중';
+      item.append(name,tag); $('players').append(item);
+    });
+    $('readyBtn').textContent=isReady?'준비 취소':'준비하기';
+    $('readyBtn').disabled=!!data.started || isHost;
+    $('startBtn').disabled=!isHost || data.players.length<2 || !data.players.every(p=>p.ready) || !!data.started;
+    if(data.started){$('gameBox').classList.remove('hidden');}
+    showLobby();
+  });
+  $('createBtn').onclick=()=>{
+    status('entryStatus','방을 만드는 중...');
+    socket.emit('room:create',{name:nickname()},res=>{
+      if(!res?.ok) status('entryStatus',res?.error||'방을 만들지 못했어요.','error');
+      else { room=res.room; status('lobbyStatus','방이 만들어졌어요. 친구에게 초대 코드를 공유하세요.','ok'); showLobby(); }
+    });
+  };
+  $('joinBtn').onclick=()=>{
+    const code=$('roomCode').value.trim().toUpperCase();
+    if(code.length!==6){status('entryStatus','초대 코드 6자리를 입력해 주세요.','error');return;}
+    status('entryStatus','방에 참가하는 중...');
+    socket.emit('room:join',{code,name:nickname()},res=>{
+      if(!res?.ok) status('entryStatus',res?.error||'방에 참가하지 못했어요.','error');
+      else {room=res.room;status('lobbyStatus','방에 참가했어요. 준비 버튼을 눌러 주세요.','ok');showLobby();}
+    });
+  };
+  $('readyBtn').onclick=()=>socket.emit('player:ready',!isReady,res=>{if(!res?.ok)status('lobbyStatus','준비 상태를 변경하지 못했어요.','error');});
+  $('startBtn').onclick=()=>socket.emit('room:start',res=>{
+    if(!res?.ok)status('lobbyStatus',res?.error||'게임을 시작하지 못했어요.','error');
+  });
+  socket.on('game:started',data=>{$('gameBox').classList.remove('hidden');$('gameMessage').textContent=data.message+' · 턴 제한 안내: '+data.seconds+'초';});
+  socket.on('game:test-action',data=>status('lobbyStatus',`${data.player}: ${data.action}`, 'ok'));
+  $('testPlayBtn').onclick=()=>socket.emit('turn:test-action','play',res=>{if(!res?.ok)status('lobbyStatus','테스트 동작을 보낼 수 없어요.','error');});
+  $('testPassBtn').onclick=()=>socket.emit('turn:test-action','pass',res=>{if(!res?.ok)status('lobbyStatus','테스트 동작을 보낼 수 없어요.','error');});
+  $('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(room?.code||$('shownCode').textContent);status('lobbyStatus','초대 코드를 복사했어요.','ok');}catch(e){status('lobbyStatus','코드 복사 권한이 없어요. 코드를 직접 복사해 주세요.');}};
+  $('leaveBtn').onclick=()=>{location.reload();};
+})();
+</script>
+</body>
+</html>
