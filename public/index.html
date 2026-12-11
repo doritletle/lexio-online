@@ -1,123 +1,27 @@
-<!doctype html>
-<html lang="ko">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>렉시오 온라인</title>
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>렉시오 온라인</title>
 <style>
-:root{color-scheme:dark;--bg:#10151d;--panel:#1b2430;--panel2:#222e3c;--line:#354456;--text:#eef3f8;--muted:#aab7c6;--gold:#e3b65b;--green:#70c69b;--red:#f18b82}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:24px 14px;background:radial-gradient(ellipse at top,#253447,#10151d 60%);color:var(--text);font-family:system-ui,"Malgun Gothic",sans-serif}
-.wrap{max-width:1000px;margin:auto}.brand{font-size:12px;letter-spacing:.2em;color:var(--gold);font-weight:800}.hero{margin:8px 0 20px}.hero h1{font-size:clamp(30px,5vw,42px);margin:4px 0}.hero p,.hint{color:var(--muted);font-size:13px;line-height:1.6}
-.panel{background:#1b2430ed;border:1px solid var(--line);border-radius:17px;padding:20px;margin:14px 0;box-shadow:0 14px 38px #0003}h2{font-size:18px;margin:0 0 14px}
-.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:170px}label{display:block;color:var(--muted);font-size:13px;margin-bottom:7px}
-input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#111923;color:var(--text);font-size:16px}
-button{border:0;border-radius:10px;padding:12px 15px;background:var(--gold);color:#1c1a14;font-weight:800;font-size:14px;cursor:pointer}button.secondary{background:var(--panel2);color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.4;cursor:not-allowed}
-.hidden{display:none!important}.status{min-height:22px;color:var(--muted);font-size:13px;margin-top:10px}.error{color:var(--red)}.ok{color:var(--green)}
-.code{font-size:28px;letter-spacing:.2em;color:var(--gold);font-weight:900}.players{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:9px}.player{background:#111923;border:1px solid var(--line);border-radius:10px;padding:12px}.tag{font-size:11px;color:var(--muted)}.tag.ready{color:var(--green)}
-#game{margin-top:16px}.game-top{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:center}.timer{font-size:28px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin:14px 0}.seat{padding:12px;background:#111923;border:1px solid var(--line);border-radius:11px}.seat.active{border-color:var(--gold);box-shadow:0 0 0 1px #e3b65b55}.seat small{display:block;color:var(--muted);margin-top:4px}
-.table-area{background:linear-gradient(135deg,#183e36,#102c29);border:1px solid #35675b;border-radius:15px;padding:18px;min-height:120px;margin:14px 0}.table-area strong{display:block;margin-bottom:10px}.tiles{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tile{width:58px;height:82px;border-radius:9px;background:#f1ead9;color:#20242a;border:3px solid #d4c8aa;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:6px 4px;font-weight:900;box-shadow:0 4px 8px #0004;user-select:none}
-.tile .symbol{font-size:20px;line-height:1}.tile .num{font-size:22px}.tile.cloud{color:#2678b7}.tile.star{color:#b28a17}.tile.moon{color:#268b65}.tile.sun{color:#c94b43}
-.tile.selectable{cursor:pointer;transition:transform .12s}.tile.selectable.selected{transform:translateY(-12px);outline:3px solid var(--gold)}
-.hand{display:flex;gap:7px;flex-wrap:wrap;justify-content:center;padding:12px 4px}.hand .tile{width:54px;height:78px}.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.small{font-size:12px;color:var(--muted)}.result{padding:12px;border-radius:10px;background:#111923;margin-top:12px}.foot{text-align:center;color:#8190a1;font-size:12px;margin:22px}
-@media(max-width:520px){body{padding:16px 10px}.panel{padding:15px}.tile{width:48px;height:70px}.hand .tile{width:44px;height:66px}.tile .num{font-size:19px}}
-</style>
-</head>
-<body><main class="wrap">
-<div class="brand">LEXIO · PRIVATE TABLE</div><header class="hero"><h1>렉시오 온라인</h1><p>친구 초대 코드로 접속해 함께 플레이하세요.</p></header>
-<section class="panel" id="entry">
-<h2>플레이어 입장</h2><div class="field"><label for="nickname">닉네임</label><input id="nickname" maxlength="12" placeholder="닉네임 입력"></div>
-<div class="row" style="margin-top:13px"><button id="createBtn">새 방 만들기</button><div class="field"><label for="roomCode">초대 코드</label><input id="roomCode" maxlength="6" placeholder="6자리 코드"></div><button class="secondary" id="joinBtn">코드로 참가</button></div><div class="status" id="entryStatus"></div>
-</section>
-<section class="panel hidden" id="lobby">
-<div class="game-top"><div><h2>대기실</h2><div class="hint">친구에게 초대 코드를 공유하세요.</div><div class="code" id="shownCode">------</div></div><button class="secondary" id="copyBtn">코드 복사</button></div>
-<h2 style="margin-top:12px">참가자 <span class="small" id="count"></span></h2><div class="players" id="players"></div>
-<div class="controls"><button class="secondary" id="readyBtn">준비하기</button><button id="startBtn" disabled>게임 시작</button><button class="secondary" id="leaveBtn">방 나가기</button></div><div class="status" id="lobbyStatus"></div>
-</section>
-<section class="panel hidden" id="game">
-<div class="game-top"><div><h2>게임 진행</h2><div class="small" id="turnText">턴 확인 중</div></div><div><div class="small">남은 시간</div><div class="timer" id="timer">30</div></div></div>
-<div class="seats" id="seats"></div>
-<div class="table-area"><strong id="tableTitle">첫 조합을 내세요</strong><div class="tiles" id="lastCards"></div><div class="small" id="tableHint">선은 원하는 조합을 낼 수 있습니다.</div></div>
-<h2>내 타일 <span class="small" id="handCount"></span></h2><div class="hand" id="hand"></div>
-<div class="controls"><button id="playBtn">선택한 타일 제출</button><button class="secondary" id="passBtn">패스</button><button class="secondary" id="clearBtn">선택 해제</button></div>
-<div class="status" id="gameStatus"></div><div class="result hidden" id="result"></div>
-<p class="hint">기본 규칙: 3명은 1~9 타일 12개씩, 4명은 1~13 타일 13개씩 사용합니다. 타일 수는 1·2·3·5개 조합만 가능하며, 5개 족보는 스트레이트 → 플러시 → 풀하우스 → 포카드 → 스트레이트 플러시 순입니다.</p>
-</section><p class="foot">친구 전용 방 · 최대 4명 · 턴 제한 30초</p>
-</main>
-<script src="/socket.io/socket.io.js"></script>
-<script>
-(()=>{
-const $=id=>document.getElementById(id),socket=io();
-let myId=null,room=null,isReady=false,isHost=false,gameState=null,selected=new Set(),deadline=0;
-const suitNames=['cloud','star','moon','sun'],symbols={cloud:'☁',star:'★',moon:'☾',sun:'☀'};
-const say=(id,msg,type='')=>{$(id).textContent=msg;$(id).className='status '+type};
-const nick=()=>$('nickname').value.trim().slice(0,12)||'플레이어';
-function showLobby(){$('entry').classList.add('hidden');$('lobby').classList.remove('hidden')}
-function tileNode(t,selectable=false){
- const el=document.createElement('div');el.className='tile '+suitNames[t.suit]+(selectable?' selectable':'');
- const sym=document.createElement('span');sym.className='symbol';sym.textContent=symbols[suitNames[t.suit]];
- const num=document.createElement('span');num.className='num';num.textContent=t.num;
- el.append(sym,num);
- if(selectable){if(selected.has(t.id))el.classList.add('selected');el.onclick=()=>{selected.has(t.id)?selected.delete(t.id):selected.add(t.id);renderHand()}}
- return el;
-}
-function renderHand(){
- if(!gameState)return;
- const hand=gameState.hand||[];$('hand').innerHTML='';hand.forEach(t=>$('hand').append(tileNode(t,true)));
- $('handCount').textContent=`(${hand.length}개)`;
- const mine=gameState.currentPlayerId===myId;
- $('playBtn').disabled=!mine||gameState.over||selected.size===0;
- $('passBtn').disabled=!mine||gameState.over||!gameState.lastPlay||gameState.lastPlay.playerId===myId;
-}
-function renderGame(){
- if(!gameState)return;
- $('game').classList.remove('hidden');$('lobby').classList.add('hidden');
- const current=gameState.players.find(p=>p.id===gameState.currentPlayerId);
- $('turnText').textContent=gameState.over?'라운드 종료':`현재 차례: ${current?.name||'확인 중'}${gameState.currentPlayerId===myId?' (내 차례)':''}`;
- $('seats').innerHTML='';
- gameState.players.forEach(p=>{
-  const el=document.createElement('div');el.className='seat'+(p.id===gameState.currentPlayerId&&!gameState.over?' active':'');
-  const name=document.createElement('strong');name.textContent=p.name+(p.id===myId?' (나)':'');
-  const info=document.createElement('small');info.textContent=`남은 타일 ${p.tiles}개`+(p.rank?` · ${p.rank}위`:'');
-  el.append(name,info);$('seats').append(el);
- });
- $('lastCards').innerHTML='';
- if(gameState.lastPlay){
-  $('tableTitle').textContent=`${gameState.lastPlay.playerName} · ${gameState.lastPlay.combo.label}`;
-  gameState.lastPlay.cards.forEach(t=>$('lastCards').append(tileNode(t)));
-  $('tableHint').textContent=`${gameState.lastPlay.cards.length}개 조합 · 통과 ${gameState.passed.length}명`;
- }else{$('tableTitle').textContent='새 조합을 내세요';$('tableHint').textContent='현재 선은 원하는 조합을 낼 수 있습니다.'}
- if(gameState.over){
-  $('result').classList.remove('hidden');$('result').innerHTML='';
-  const title=document.createElement('strong');title.textContent='라운드 결과';$('result').append(title);
-  gameState.ranking.forEach(r=>{const line=document.createElement('div');line.textContent=`${r.place}위 · ${r.name} · 남은 타일 ${r.remaining}개`;$('result').append(line)});
- }else $('result').classList.add('hidden');
- renderHand();
-}
-socket.on('connect',()=>{myId=socket.id;say('entryStatus','서버에 연결됐어요. 방을 만들거나 참가하세요.','ok')});
-socket.on('connect_error',()=>say('entryStatus','서버 연결에 실패했어요. 새로고침해 주세요.','error'));
-socket.on('room:update',data=>{
- room=data;$('shownCode').textContent=data.code;$('count').textContent=`(${data.players.length}/4)`;
- const me=data.players.find(p=>p.id===myId);if(me){isReady=me.ready;isHost=me.host}
- $('players').innerHTML='';
- data.players.forEach((p,i)=>{const el=document.createElement('div');el.className='player';const n=document.createElement('div');n.textContent=`${i+1}. ${p.name}${p.host?' · 방장':''}`;const tag=document.createElement('div');tag.className='tag '+(p.ready?'ready':'');tag.textContent=p.ready?'준비 완료':'대기 중';el.append(n,tag);$('players').append(el)});
- $('readyBtn').textContent=isReady?'준비 취소':'준비하기';$('readyBtn').disabled=isHost||data.started;
- $('startBtn').disabled=!isHost||data.players.length<3||!data.players.every(p=>p.ready)||data.started;
- showLobby();
-});
-socket.on('game:state',data=>{gameState=data;deadline=data.deadline||0;selected.clear();renderGame()});
-socket.on('game:tick',data=>{deadline=data.deadline;updateTimer()});
-socket.on('game:played',data=>{say('gameStatus',`${data.playerName}님이 ${data.combo.label} 제출`,'ok');if(data.combo.size===5&&['fullHouse','fourKind','straightFlush'].includes(data.combo.type)){try{speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(data.combo.label))}catch(e){}}});
-socket.on('game:passed',data=>say('gameStatus',`${data.playerName}님 패스`));
-socket.on('game:round-over',data=>{say('gameStatus','라운드가 끝났습니다.','ok')});
-function updateTimer(){const left=Math.max(0,Math.ceil((deadline-Date.now())/1000));$('timer').textContent=left;$('timer').style.color=left<=8?'#f18b82':'#e3b65b'}
-setInterval(updateTimer,200);
-$('createBtn').onclick=()=>{say('entryStatus','방을 만드는 중...');socket.emit('room:create',{name:nick()},res=>{if(!res?.ok)say('entryStatus',res?.error||'방 생성 실패','error');else{room=res.room;say('lobbyStatus','방이 만들어졌어요.','ok');showLobby()}})};
-$('joinBtn').onclick=()=>{const code=$('roomCode').value.trim().toUpperCase();if(code.length!==6)return say('entryStatus','초대 코드 6자리를 입력해 주세요.','error');socket.emit('room:join',{code,name:nick()},res=>{if(!res?.ok)say('entryStatus',res?.error||'참가 실패','error');else{room=res.room;say('lobbyStatus','방에 참가했어요.','ok');showLobby()}})};
-$('readyBtn').onclick=()=>socket.emit('player:ready',!isReady,res=>{if(!res?.ok)say('lobbyStatus','준비 상태 변경 실패','error')});
-$('startBtn').onclick=()=>socket.emit('room:start',res=>{if(!res?.ok)say('lobbyStatus',res?.error||'시작 실패','error')});
-$('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(room.code);say('lobbyStatus','초대 코드를 복사했어요.','ok')}catch(e){say('lobbyStatus','코드를 직접 복사해 주세요.')}};
-$('leaveBtn').onclick=()=>location.reload();
-$('playBtn').onclick=()=>{const ids=[...selected];socket.emit('game:play',ids,res=>{if(!res?.ok)say('gameStatus',res?.error||'제출 실패','error')})};
-$('passBtn').onclick=()=>socket.emit('game:pass',res=>{if(!res?.ok)say('gameStatus',res?.error||'패스 실패','error')});
-$('clearBtn').onclick=()=>{selected.clear();renderHand()};
+:root{color-scheme:dark;--bg:#10151d;--panel:#1b2430;--line:#354456;--text:#eef3f8;--muted:#aab7c6;--gold:#e3b65b;--green:#70c69b;--red:#f18b82}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:22px 12px;background:radial-gradient(ellipse at top,#253447,#10151d 60%);color:var(--text);font-family:system-ui,"Malgun Gothic",sans-serif}.wrap{max-width:1050px;margin:auto}.brand{font-size:12px;letter-spacing:.2em;color:var(--gold);font-weight:800}.hero h1{font-size:clamp(30px,5vw,42px);margin:5px 0}.hero p,.hint,.muted{color:var(--muted);font-size:13px;line-height:1.6}.panel{background:#1b2430ed;border:1px solid var(--line);border-radius:16px;padding:19px;margin:14px 0;box-shadow:0 14px 38px #0003}h2{font-size:18px;margin:0 0 13px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}.field{flex:1;min-width:160px}label{display:block;color:var(--muted);font-size:13px;margin-bottom:6px}input,select{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);background:#111923;color:var(--text);font-size:15px}button{border:0;border-radius:10px;padding:12px 15px;background:var(--gold);color:#1c1a14;font-weight:800;font-size:14px;cursor:pointer}button.secondary{background:#222e3c;color:var(--text);border:1px solid var(--line)}button:disabled{opacity:.4;cursor:not-allowed}.hidden{display:none!important}.status{min-height:22px;color:var(--muted);font-size:13px;margin-top:9px}.error{color:var(--red)}.ok{color:var(--green)}.code{font-size:28px;letter-spacing:.2em;color:var(--gold);font-weight:900}.players,.seats{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:9px}.player,.seat{background:#111923;border:1px solid var(--line);border-radius:10px;padding:12px}.tag,.small{font-size:12px;color:var(--muted)}.ready{color:var(--green)}.controls{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px}.game-top{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.timer{font-size:29px;font-weight:900;color:var(--gold);font-variant-numeric:tabular-nums}.seat.active{border-color:var(--gold);box-shadow:0 0 0 1px #e3b65b55}.seat small{display:block;color:var(--muted);margin-top:5px}.table{background:linear-gradient(135deg,#183e36,#102c29);border:1px solid #35675b;border-radius:14px;padding:17px;min-height:115px;margin:13px 0}.tiles,.hand{display:flex;gap:7px;flex-wrap:wrap;align-items:center}.tile{width:54px;height:76px;border-radius:9px;background:#f1ead9;color:#20242a;border:3px solid #d4c8aa;display:flex;flex-direction:column;justify-content:space-between;align-items:center;padding:5px 4px;font-weight:900;box-shadow:0 4px 8px #0004;user-select:none}.tile .symbol{font-size:19px;line-height:1}.tile .num{font-size:21px}.tile.cloud{color:#2678b7}.tile.star{color:#b28a17}.tile.moon{color:#268b65}.tile.sun{color:#c94b43}.tile.selectable{cursor:pointer;transition:transform .12s}.tile.selected{transform:translateY(-10px);outline:3px solid var(--gold)}.hand{justify-content:center;padding:12px 2px}.seat.active{border-color:var(--gold)}.result{padding:12px;background:#111923;border-radius:10px;margin-top:12px}.foot{text-align:center;color:#8190a1;font-size:12px;margin:20px}@media(max-width:520px){.panel{padding:14px}.tile{width:44px;height:66px}.tile .num{font-size:18px}}
+</style></head><body><main class="wrap"><div class="brand">LEXIO · PRIVATE TABLE</div><header class="hero"><h1>렉시오 온라인</h1><p>초대 코드로 친구와 접속하거나 AI와 함께 플레이하세요.</p></header>
+<section class="panel" id="entry"><h2>플레이어 입장</h2><div class="row"><div class="field"><label>닉네임</label><input id="nick" maxlength="12" placeholder="닉네임"></div><div class="field"><label>AI 난이도 (방장 설정)</label><select id="aiLevel"><option value="easy">쉬움</option><option value="normal" selected>보통</option><option value="hard">어려움</option><option value="expert">매우 어려움</option></select></div></div><div class="row" style="margin-top:12px"><button id="create">새 방 만들기</button><div class="field"><label>초대 코드</label><input id="code" maxlength="6" placeholder="6자리 코드"></div><button class="secondary" id="join">코드로 참가</button></div><div class="status" id="entryStatus"></div></section>
+<section class="panel hidden" id="lobby"><div class="game-top"><div><h2>대기실</h2><div class="muted">친구에게 초대 코드를 공유하세요.</div><div class="code" id="roomCode">------</div></div><button class="secondary" id="copy">코드 복사</button></div><div class="row" style="margin:12px 0"><div class="field"><label>AI 난이도</label><select id="roomAI"><option value="easy">쉬움</option><option value="normal">보통</option><option value="hard">어려움</option><option value="expert">매우 어려움</option></select></div></div><h2>참가자 <span class="small" id="count"></span></h2><div class="players" id="players"></div><div class="controls"><button class="secondary" id="ready">준비하기</button><button id="start">게임 시작 (빈자리는 AI)</button><button class="secondary" id="leave">나가기</button></div><div class="status" id="lobbyStatus"></div></section>
+<section class="panel hidden" id="game"><div class="game-top"><div><h2>게임 진행</h2><div class="small" id="turnText"></div></div><div><div class="small">남은 시간</div><div class="timer" id="timer">30</div></div></div><div class="seats" id="seats"></div><div class="table"><strong id="tableTitle">첫 조합을 내세요</strong><div class="tiles" id="lastCards"></div><div class="small" id="tableHint"></div></div><h2>내 타일 <span class="small" id="handCount"></span></h2><div class="hand" id="hand"></div><div class="controls"><button id="play">선택한 타일 제출</button><button class="secondary" id="pass">패스</button><button class="secondary" id="clear">선택 해제</button><label style="display:flex;align-items:center;gap:7px;margin-left:auto"><input type="checkbox" id="sound" checked style="width:auto"> 효과음</label></div><div class="status" id="gameStatus"></div><div class="result hidden" id="result"></div><p class="hint">4인 기본판: 1~13 숫자 타일 52개를 13개씩 분배합니다. 조합은 1·2·3·5개이며, 5개 족보는 스트레이트 → 플러시 → 풀하우스 → 포카드 → 스트레이트 플러시 순입니다. 점수는 승자가 상대의 잔여 타일 수 합계를 얻고, 각 패자는 자기 잔여 타일 수만큼 잃습니다.</p></section><p class="foot">친구 초대 전용 · 최대 4명 · 30초 턴 제한</p></main>
+<script src="/socket.io/socket.io.js"></script><script>
+(()=>{const $=id=>document.getElementById(id),s=io();let me=null,room=null,ready=false,host=false,state=null,selected=new Set(),deadline=0;
+const names=['cloud','star','moon','sun'],sym={cloud:'☁',star:'★',moon:'☾',sun:'☀'};
+const msg=(id,t,k='')=>{$(id).textContent=t;$(id).className='status '+k};
+function tile(t,choose=false){let e=document.createElement('div');e.className='tile '+names[t.suit]+(choose?' selectable':'');let a=document.createElement('span');a.className='symbol';a.textContent=sym[names[t.suit]];let b=document.createElement('span');b.className='num';b.textContent=t.num;e.append(a,b);if(choose){if(selected.has(t.id))e.classList.add('selected');e.onclick=()=>{selected.has(t.id)?selected.delete(t.id):selected.add(t.id);sound('select');renderHand()}}return e}
+function renderHand(){if(!state)return;let h=state.hand||[];$('hand').innerHTML='';h.forEach(t=>$('hand').append(tile(t,true)));$('handCount').textContent=`(${h.length}개)`;let mine=state.current===me;$('play').disabled=!mine||state.over||!selected.size;$('pass').disabled=!mine||state.over||!state.last||state.last.playerId===me}
+function render(){if(!state)return;$('game').classList.remove('hidden');$('lobby').classList.add('hidden');let cp=state.players.find(p=>p.id===state.current);$('turnText').textContent=state.over?'라운드 종료':`현재 차례: ${cp?.name||'확인 중'}${state.current===me?' · 내 차례':''}`;$('seats').innerHTML='';state.players.forEach(p=>{let e=document.createElement('div');e.className='seat'+(p.id===state.current&&!state.over?' active':'');let b=document.createElement('strong');b.textContent=p.name+(p.id===me?' (나)':'')+(p.bot?' · AI':'');let sm=document.createElement('small');sm.textContent=`남은 타일 ${p.tiles}개 · 점수 ${p.score||0}`;e.append(b,sm);$('seats').append(e)});$('lastCards').innerHTML='';if(state.last){$('tableTitle').textContent=`${state.last.name} · ${state.last.combo.label}`;state.last.cards.forEach(c=>$('lastCards').append(tile(c)));$('tableHint').textContent=`${state.last.cards.length}개 조합 · 패스 ${state.passes.length}명`}else{$('tableTitle').textContent='새 조합을 내세요';$('tableHint').textContent='현재 선은 원하는 조합을 낼 수 있습니다.'}if(state.over){$('result').classList.remove('hidden');$('result').innerHTML='';let title=document.createElement('strong');title.textContent='라운드 결과';$('result').append(title);state.ranking.forEach(x=>{let d=document.createElement('div');d.textContent=`${x.place}위 · ${x.name} · 남은 타일 ${x.remaining}개`;$('result').append(d)})}renderHand()}
+function sound(kind){if(!$('sound')?.checked)return;try{let C=window.AudioContext||window.webkitAudioContext,c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);let f=kind==='turn'?660:kind==='select'?420:kind==='play'?520:kind==='special'?880:300;o.frequency.value=f;o.type='sine';g.gain.setValueAtTime(.08,c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.18);o.start();o.stop(c.currentTime+.19);if(kind==='special'){let u=new SpeechSynthesisUtterance('특별 족보');u.lang='ko-KR';speechSynthesis.cancel();speechSynthesis.speak(u)} }catch(e){}}
+s.on('connect',()=>{me=s.id;msg('entryStatus','서버에 연결됐어요.','ok')});s.on('connect_error',()=>msg('entryStatus','서버 연결 실패. 새로고침해 주세요.','error'));
+s.on('room:update',r=>{room=r;$('roomCode').textContent=r.code;$('count').textContent=`(${r.players.length}/4)`;let p=r.players.find(x=>x.id===me);if(p){ready=p.ready;host=p.host}$('players').innerHTML='';r.players.forEach((p,i)=>{let e=document.createElement('div');e.className='player';let a=document.createElement('div');a.textContent=`${i+1}. ${p.name}${p.host?' · 방장':''}`;let b=document.createElement('div');b.className='tag '+(p.ready?'ready':'');b.textContent=p.ready?'준비 완료':'대기 중';e.append(a,b);$('players').append(e)});$('ready').textContent=ready?'준비 취소':'준비하기';$('ready').disabled=host;$('start').disabled=!host||!r.players.every(x=>x.ready);$('roomAI').value=r.aiLevel||'normal';$('roomAI').disabled=!host;$('lobby').classList.remove('hidden');$('entry').classList.add('hidden')});
+s.on('game:state',d=>{state=d;deadline=d.deadline||0;selected.clear();render()});s.on('game:tick',d=>{deadline=d.deadline;tick()});s.on('game:played',d=>{msg('gameStatus',`${d.playerName}: ${d.combo.label} 제출`,'ok');const special=['fullHouse','fourKind','straightFlush'].includes(d.combo.type);sound(special?'special':'play');if(d.combo.size===5){try{let u=new SpeechSynthesisUtterance(d.combo.label);u.lang='ko-KR';speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}}});s.on('game:passed',d=>{msg('gameStatus',`${d.playerName} 패스`);sound('pass')});s.on('game:round-over',d=>{msg('gameStatus','라운드 종료! 점수가 반영됐어요.','ok')});
+function tick(){let n=Math.max(0,Math.ceil((deadline-Date.now())/1000));$('timer').textContent=n;$('timer').style.color=n<=8?'#f18b82':'#e3b65b';if(state&&state.current===me&&n===30)sound('turn')}
+$('create').onclick=()=>s.emit('room:create',{name:$('nick').value.trim()||'플레이어',aiLevel:$('aiLevel').value},r=>{if(!r?.ok)msg('entryStatus',r?.error||'실패','error')});
+$('join').onclick=()=>s.emit('room:join',{code:$('code').value.trim().toUpperCase(),name:$('nick').value.trim()||'플레이어'},r=>{if(!r?.ok)msg('entryStatus',r?.error||'참가 실패','error')});
+$('roomAI').onchange=()=>s.emit('room:set-ai',$('roomAI').value);$('ready').onclick=()=>s.emit('player:ready',!ready,r=>{if(!r?.ok)msg('lobbyStatus','준비 변경 실패','error')});$('start').onclick=()=>s.emit('room:start',r=>{if(!r?.ok)msg('lobbyStatus',r?.error||'시작 실패','error')});
+$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(room.code);msg('lobbyStatus','초대 코드 복사 완료','ok')}catch(e){msg('lobbyStatus','초대 코드를 직접 복사해 주세요.')}};$('leave').onclick=()=>location.reload();
+$('play').onclick=()=>s.emit('game:play',[...selected],r=>{if(!r?.ok)msg('gameStatus',r?.error||'제출 실패','error')});$('pass').onclick=()=>s.emit('game:pass',r=>{if(!r?.ok)msg('gameStatus',r?.error||'패스 실패','error')});$('clear').onclick=()=>{selected.clear();renderHand()};
 })();
 </script></body></html>
