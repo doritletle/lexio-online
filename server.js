@@ -122,15 +122,17 @@ function endRound(r,winnerId){
   const loss = p => p.hand.length * 2 ** p.hand.filter(t=>t.n===2).length;
   const second=others.filter(p=>p.hand.length===others[0]?.hand.length);
   const allTiedSecond=Boolean(winner)&&others.length===3&&second.length===3;
-  const totalRemaining=others.filter(p=>allTiedSecond||!second.includes(p)).reduce((sum,p)=>sum+loss(p),0);
-  const secondReward=allTiedSecond?0:Math.floor(totalRemaining/4/Math.max(1,second.length));
+  const twoTiedSecond=Boolean(winner)&&others.length===3&&second.length===2;
+  const allLose=allTiedSecond||twoTiedSecond;
+  const totalRemaining=others.filter(p=>allLose||!second.includes(p)).reduce((sum,p)=>sum+loss(p),0);
+  const secondReward=allLose?0:Math.floor(totalRemaining/4/Math.max(1,second.length));
   const extraPenalty = p => loss(p)-p.hand.length;
-  const extraTotal = allTiedSecond?0:second.reduce((sum,p)=>sum+extraPenalty(p),0);
+  const extraTotal = allLose?0:second.reduce((sum,p)=>sum+extraPenalty(p),0);
   const results=ranked.map((p,i)=>{
-    const delta=i===0?totalRemaining-secondReward*second.length+extraTotal:!allTiedSecond&&second.includes(p)?secondReward-extraPenalty(p):-loss(p);
-    const place=i===0?1:2+others.filter(x=>x.hand.length<p.hand.length).length;
+    const delta=i===0?totalRemaining-secondReward*second.length+extraTotal:!allLose&&second.includes(p)?secondReward-extraPenalty(p):-loss(p);
+    const place=i===0?1:twoTiedSecond?(second.includes(p)?3:4):2+others.filter(x=>x.hand.length<p.hand.length).length;
     const before=p.coins;
-    const penalty=i!==0&&!allTiedSecond&&second.includes(p)?extraPenalty(p):0;
+    const penalty=i!==0&&!allLose&&second.includes(p)?extraPenalty(p):0;
     p.coins+=delta;
     p.finished=true;p.finishOrder=i;
     return {id:p.id,name:p.name,place,delta,coins:p.coins,before,base: i===0?delta-extraTotal:delta+penalty,extra:i===0?extraTotal:-penalty,twos:p.hand.filter(t=>t.n===2).length,remaining:p.hand.length,multiplier:2**p.hand.filter(t=>t.n===2).length};
