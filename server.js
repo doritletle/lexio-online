@@ -129,25 +129,25 @@ function endRound(r,winnerId){
   const results=ranked.map((p,i)=>{
     const delta=i===0?totalRemaining-secondReward*second.length+extraTotal:!allTiedSecond&&second.includes(p)?secondReward-extraPenalty(p):-loss(p);
     const place=i===0?1:2+others.filter(x=>x.hand.length<p.hand.length).length;
+    const before=p.coins;
+    const penalty=i!==0&&!allTiedSecond&&second.includes(p)?extraPenalty(p):0;
     p.coins+=delta;
     p.finished=true;p.finishOrder=i;
-    return {id:p.id,name:p.name,place,delta,coins:p.coins,remaining:p.hand.length,multiplier:2**p.hand.filter(t=>t.n===2).length};
+    return {id:p.id,name:p.name,place,delta,coins:p.coins,before,base: i===0?delta-extraTotal:delta+penalty,extra:i===0?extraTotal:-penalty,twos:p.hand.filter(t=>t.n===2).length,remaining:p.hand.length,multiplier:2**p.hand.filter(t=>t.n===2).length};
   });
   r.roundResults=results;
   r.roundScores.push(results);
   if(r.round>=r.rounds)r.gameOver=true;
   notifyStates(r);
   if(!r.gameOver){
-    r.nextRoundAt=Date.now()+5000;
-    io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:false,nextRoundAt:r.nextRoundAt});
-    const round=r.round;
-    setTimeout(()=>{if(rooms.get(r.code)===r&&r.players.size===4&&r.round===round&&r.roundOver&&!r.gameOver)nextRound(r);},5000);
+    r.nextReady=new Set([...r.players.values()].filter(p=>p.bot).map(p=>p.id));
+    io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:false,ready:[...r.nextReady]});
     return;
   }
   io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:r.gameOver,final:[...r.players.values()].sort((a,b)=>b.coins-a.coins).map(p=>({name:p.name,coins:p.coins,place:1+[...r.players.values()].filter(q=>q.coins>p.coins).length}))});
 }
 function beginRound(r){
-  stopTimer(r);r.roundOver=false;r.publicPlayed=[];r.trick=null;r.passed=new Set();r.finishOrder=0;r.roundResults=[];
+  stopTimer(r);r.roundOver=false;r.publicPlayed=[];r.trick=null;r.passed=new Set();r.finishOrder=0;r.roundResults=[];r.nextReady=new Set();
   const active=[...r.players.values()];
   if(active.length!==4) throw new Error("Four players required");
   const deck=createDeck();
@@ -265,7 +265,8 @@ io.on("connection",socket=>{
   });
   socket.on("game:play",(ids,cb=()=>{})=>{const r=roomFor(socket);if(!r)return cb({ok:false});const res=doPlay(r,socket.id,ids);cb(res);});
   socket.on("game:pass",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||!r.trick||r.roundOver||r.turnId!==socket.id)return cb({ok:false,error:"지금은 네 차례가 아니야."});doPass(r,socket.id);cb({ok:true});});
-  socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver||Date.now()<(r.nextRoundAt||0))return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
+  socket.on("game:next-round",({round,ready}={},cb=()=>{})=>{const r=roomFor(socket);if(!r||!r.players.has(socket.id)||!r.roundOver||r.gameOver||r.round!==round||typeof ready!=="boolean")return cb({ok:false,error:"현재 준비할 수 없어."});if(ready)r.nextReady.add(socket.id);else r.nextReady.delete(socket.id);io.to(r.code).emit("game:round-ready",{round,ready:[...r.nextReady]});cb({ok:true});if(r.players.size===4&&[...r.players.keys()].every(id=>r.nextReady.has(id)))nextRound(r);});
+  socket.on("game:remaining-hand",({round,id}={},cb=()=>{})=>{const r=roomFor(socket);if(!r||!r.players.has(socket.id)||!r.roundOver||r.round!==round||!r.players.has(id))return cb({ok:false});cb({ok:true,hand:r.players.get(id).hand});});
   socket.on("game:again",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false});r.gameOver=false;r.round=1;r.roundScores=[];r.players.forEach(p=>p.coins=64);beginRound(r);cb({ok:true});});
   socket.on("game:lobby",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false,error:"방장만 대기실로 돌아갈 수 있어."});stopTimer(r);r.started=false;r.gameOver=false;r.roundOver=false;r.round=0;r.trick=null;r.turnId=null;r.passed.clear();r.roundResults=[];r.roundScores=[];r.players.forEach(p=>{p.hand=[];p.coins=64;p.finished=false;p.ready=p.host||p.bot;});broadcastRoom(r);cb({ok:true});});
   socket.on("disconnect",()=>{const r=roomFor(socket);if(!r)return;stopTimer(r);r.players.delete(socket.id);if(!r.players.size){rooms.delete(r.code);return;}if(r.hostId===socket.id){const next=[...r.players.values()].find(p=>!p.bot);if(next){r.hostId=next.id;next.host=true;}}broadcastRoom(r);});
