@@ -18,8 +18,9 @@ const HAND_NAMES = ["패스","싱글","페어","트리플","스트레이트","�
 const CODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const randId = () => crypto.randomBytes(8).toString("hex");
 const makeCode = () => Array.from({length:6},()=>CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join("");
-const sortNum = (a,b)=>a.n-b.n || SUIT_POWER[a.s]-SUIT_POWER[b.s];
-const sortSuit = (a,b)=>SUIT_POWER[a.s]-SUIT_POWER[b.s] || a.n-b.n;
+const power=n=>n<=2?n+13:n;
+const sortNum = (a,b)=>power(a.n)-power(b.n) || SUIT_POWER[a.s]-SUIT_POWER[b.s];
+const sortSuit = (a,b)=>SUIT_POWER[a.s]-SUIT_POWER[b.s] || power(a.n)-power(b.n);
 const tileKey = t => `${t.s}${t.n}`;
 
 function publicRoom(r) {
@@ -33,7 +34,7 @@ function emitStates(r){
   }
 }
 function playerState(r,p){
-  return {code:r.code,round:r.round,rounds:r.rounds,turnId:r.turnId,turnSeconds:r.turnSeconds,
+  return {code:r.code,round:r.round,rounds:r.rounds,turnId:r.turnId,turnSeconds:r.turnSeconds,deadline:r.deadline,
     trick:r.trick?{owner:r.trick.owner,name:r.trick.name,combo:r.trick.combo}:null,
     passed:[...r.passed],players:[...r.players.values()].map(x=>({id:x.id,name:x.name,bot:x.bot,coins:x.coins,remaining:x.hand.length,finished:x.finished})),
     hand:p.hand,coins:p.coins,roundResults:r.roundResults||[],started:r.started,roundOver:r.roundOver,gameOver:r.gameOver};
@@ -58,17 +59,20 @@ function evaluate(cards){
   const counts={}; nums.forEach(n=>counts[n]=(counts[n]||0)+1);
   const groups=Object.entries(counts).map(([n,c])=>({n:Number(n),c})).sort((x,y)=>y.c-x.c||y.n-x.n);
   const flush=suits.every(s=>s===suits[0]);
-  const unique=[...new Set(nums)].sort((x,y)=>x-y);
-  const straight=unique.length===5 && unique.every((n,i)=>i===0||n===unique[i-1]+1);
+  const unique=[...new Set(nums.map(power))].sort((x,y)=>x-y);
+  const straight=unique.length===5 && !nums.includes(2) && unique.every((n,i)=>i===0||n===unique[i-1]+1);
   let rank=0, tie=[];
-  if(cards.length===1){rank=1;tie=[a[0].n,SUIT_POWER[a[0].s]];}
-  else if(cards.length===2&&groups[0].c===2){rank=2;tie=[groups[0].n,...a.map(t=>SUIT_POWER[t.s]).sort((x,y)=>y-x)];}
-  else if(cards.length===3&&groups[0].c===3){rank=3;tie=[groups[0].n,Math.max(...a.map(t=>SUIT_POWER[t.s]))];}
-  else if(cards.length===5&&straight&&flush){rank=8;tie=[Math.max(...nums),Math.max(...a.map(t=>SUIT_POWER[t.s]))];}
-  else if(cards.length===5&&groups[0].c===4){rank=7;tie=[groups[0].n,groups[1].n];}
-  else if(cards.length===5&&groups[0].c===3&&groups[1].c===2){rank=6;tie=[groups[0].n,groups[1].n];}
-  else if(cards.length===5&&flush){rank=5;tie=[...a.map(t=>t.n).sort((x,y)=>y-x),Math.max(...a.map(t=>SUIT_POWER[t.s]))];}
-  else if(cards.length===5&&straight){rank=4;tie=[Math.max(...nums),Math.max(...a.map(t=>SUIT_POWER[t.s]))];}
+  const ordered=[...a].sort((x,y)=>power(y.n)-power(x.n)||SUIT_POWER[y.s]-SUIT_POWER[x.s]);
+  const numbers=ordered.map(t=>power(t.n)), symbols=ordered.map(t=>SUIT_POWER[t.s]);
+  if(cards.length===1)rank=1;
+  else if(cards.length===2&&groups[0].c===2)rank=2;
+  else if(cards.length===3&&groups[0].c===3)rank=3;
+  else if(cards.length===5&&straight&&flush)rank=8;
+  else if(cards.length===5&&groups[0].c===4)rank=7;
+  else if(cards.length===5&&groups[0].c===3&&groups[1].c===2)rank=6;
+  else if(cards.length===5&&flush)rank=5;
+  else if(cards.length===5&&straight)rank=4;
+  if(rank)tie=[...(rank===6||rank===7?groups.map(g=>power(g.n)):numbers),...symbols];
   else return null;
   return {rank,tie,name:HAND_NAMES[rank],combo:a.map(t=>({s:t.s,n:t.n}))};
 }
@@ -90,14 +94,14 @@ function nextActive(r,fromId){
   let i=arr.findIndex(p=>p.id===fromId);
   for(let k=1;k<=r.players.size;k++){
     const p=[...r.players.values()][(i+k+r.players.size)%r.players.size];
-    if(p&&!p.finished&&!r.passed.has(p.id))return p.id;
+    if(p&&!p.finished&&!r.passed.has(p.id)&&p.id!==r.trick?.owner)return p.id;
   }
   return null;
 }
 function stopTimer(r){if(r.timer){clearTimeout(r.timer);r.timer=null;}}
 function startTimer(r){
-  stopTimer(r);r.turnSeconds=30;
-  r.timer=setTimeout(()=>{if(r.started&&!r.roundOver) doPass(r,r.turnId,true);},30000);
+  stopTimer(r);r.turnSeconds=30;r.deadline=Date.now()+30000;
+  r.timer=setTimeout(()=>{if(r.started&&!r.roundOver) {if(r.trick)doPass(r,r.turnId,true);else {const p=r.players.get(r.turnId);if(p?.hand.length)doPlay(r,p.id,[p.hand.sort(sortNum)[0].id]);}}},30000);
 }
 function startTrickTurn(r, id){
   r.turnId=id;
@@ -113,22 +117,24 @@ function endRound(r,winnerId){
     .sort((a,b)=>a.hand.length-b.hand.length);
   const ranked=winner?[winner,...others]:others;
   const loss = p => p.hand.length * 2 ** p.hand.filter(t=>t.n===2).length;
-  const totalRemaining=ranked.slice(2).reduce((sum,p)=>sum+loss(p),0);
-  const secondReward=Math.floor(totalRemaining/4);
+  const second=others.filter(p=>p.hand.length===others[0]?.hand.length);
+  const totalRemaining=others.filter(p=>!second.includes(p)).reduce((sum,p)=>sum+loss(p),0);
+  const secondReward=Math.floor(totalRemaining/4/Math.max(1,second.length));
   const results=ranked.map((p,i)=>{
-    const delta=i===0?totalRemaining-secondReward:i===1?secondReward:-loss(p);
+    const delta=i===0?totalRemaining-secondReward*second.length:second.includes(p)?secondReward:-loss(p);
+    const place=i===0?1:2+others.filter(x=>x.hand.length<p.hand.length).length;
     p.coins+=delta;
     p.finished=true;p.finishOrder=i;
-    return {id:p.id,name:p.name,place:i+1,delta,coins:p.coins,remaining:p.hand.length};
+    return {id:p.id,name:p.name,place,delta,coins:p.coins,remaining:p.hand.length,multiplier:2**p.hand.filter(t=>t.n===2).length};
   });
   r.roundResults=results;
   r.roundScores.push(results);
   if(r.round>=r.rounds)r.gameOver=true;
   notifyStates(r);
-  io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:r.gameOver});
+  io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:r.gameOver,final:[...r.players.values()].sort((a,b)=>b.coins-a.coins).map(p=>({name:p.name,coins:p.coins,place:1+[...r.players.values()].filter(q=>q.coins>p.coins).length}))});
 }
 function beginRound(r){
-  stopTimer(r);r.roundOver=false;r.trick=null;r.passed=new Set();r.finishOrder=0;r.roundResults=[];
+  stopTimer(r);r.roundOver=false;r.publicPlayed=[];r.trick=null;r.passed=new Set();r.finishOrder=0;r.roundResults=[];
   const active=[...r.players.values()];
   const deck=createDeck(active.length);
   const per=Math.floor(deck.length/active.length);
@@ -139,11 +145,11 @@ function beginRound(r){
   startTrickTurn(r,starter.id);
 }
 function doPass(r,id,automatic=false){
-  if(!r.started||r.roundOver||r.turnId!==id)return;
+  if(!r.started||r.roundOver||r.turnId!==id||!r.trick)return;
   stopTimer(r);r.passed.add(id);
   const active=[...r.players.values()].filter(p=>!p.finished);
   const canPlay=active.filter(p=>!r.passed.has(p.id));
-  if(canPlay.length===0){
+  if(canPlay.length===0||canPlay.every(p=>p.id===r.trick?.owner)){
     const owner=r.trick?.owner;
     r.passed.clear();r.trick=null;
     const lead=owner&&r.players.get(owner)&&!r.players.get(owner).finished?owner:active[0]?.id;
@@ -158,11 +164,11 @@ function doPlay(r,id,ids){
   if(!r.started||r.roundOver||r.turnId!==id)return {ok:false,error:"지금은 네 차례가 아니야."};
   const p=r.players.get(id);if(!p)return {ok:false,error:"플레이어를 찾을 수 없어."};
   const cards=(ids||[]).map(x=>p.hand.find(t=>t.id===x)).filter(Boolean);
-  if(cards.length!==(ids||[]).length||!cards.length)return {ok:false,error:"낼 타일을 선택해 줘."};
+  if(new Set(ids||[]).size!==(ids||[]).length||cards.length!==(ids||[]).length||!cards.length)return {ok:false,error:"낼 타일을 선택해 줘."};
   const e=evaluate(cards);if(!e)return {ok:false,error:"유효한 족보가 아니야."};
   if(r.trick&&!sameLengthBeats(cards,r.trick))return {ok:false,error:"현재 족보보다 높은 같은 장수의 조합을 내야 해."};
   stopTimer(r);const keys=new Set(cards.map(t=>t.id));p.hand=p.hand.filter(t=>!keys.has(t.id));
-  r.trick={owner:id,...e};r.passed.clear();
+  r.publicPlayed.push(...cards);r.trick={owner:id,...e};r.passed.clear();
   io.to(r.code).emit("game:played",{player:p.name,handName:e.name,count:cards.length});
   if(!p.hand.length){p.finished=true;p.finishOrder=r.finishOrder++;endRound(r,id);return {ok:true};}
   startTrickTurn(r,nextActive(r,id));
@@ -192,22 +198,17 @@ function botMove(r,p){
   if(!moves.length){doPass(r,p.id);return;}
   const diff=r.aiDifficulty;
   let chosen;
-  if(diff==="easy") chosen=moves[crypto.randomInt(moves.length)];
-  else {
-    moves.sort((a,b)=>{
-      const ea=evaluate(a),eb=evaluate(b);
-      const score=x=>x.rank*1000 + x.tie.reduce((s,v)=>s+v,0);
-      return score(ea)-score(eb);
-    });
-    if(diff==="normal") chosen=moves[0];
-    else if(diff==="hard") {
-      const remaining=[...r.players.values()].filter(x=>x.id!==p.id&&!x.finished).reduce((s,x)=>s+x.hand.length,0);
-      chosen=remaining<=5?moves[moves.length-1]:moves[Math.min(moves.length-1,Math.floor(moves.length*.25))];
-    } else {
-      // Very hard: preserve high cards where possible and prefer combinations that shed more tiles.
-      chosen=moves.sort((a,b)=>b.length-a.length || compareEval(evaluate(a),evaluate(b)))[0];
-    }
-  }
+  const cmp=(a,b)=>compareEval(evaluate(a),evaluate(b));
+  const danger=Math.min(...[...r.players.values()].filter(x=>x.id!==p.id).map(x=>x.hand.length));
+  const all=possibleMoves(p,null), index=new Map(p.hand.map((t,i)=>[t.id,i]));
+  const mask=m=>m.reduce((v,t)=>v|(1<<index.get(t.id)),0), masks=all.map(mask), memo=new Map([[0,0]]);
+  function minimum(m){if(memo.has(m))return memo.get(m);let best=32,bit=m&-m;for(const x of masks)if((x&bit)&&(x&m)===x)best=Math.min(best,1+minimum(m^x));memo.set(m,best);return best;}
+  const full=(1<<p.hand.length)-1;
+  const unseenHigh=SUITS.length*2-r.publicPlayed.filter(t=>t.n<=2).length-p.hand.filter(t=>t.n<=2).length;
+  if(diff==="easy")chosen=moves.sort((a,b)=>a.length-b.length||cmp(a,b))[0];
+  else if(diff==="normal")chosen=moves.sort((a,b)=>b.length-a.length||cmp(a,b))[0];
+  else if(diff==="hard")chosen=moves.sort((a,b)=>b.length-a.length|| (danger<=2?-cmp(a,b):cmp(a,b)))[0];
+  else {chosen=moves.sort((a,b)=>minimum(full^mask(a))-minimum(full^mask(b))||b.length-a.length||(danger<=2?-cmp(a,b):cmp(a,b)))[0];if(r.trick&&danger>3&&unseenHigh>0&&chosen.length===1&&power(chosen[0].n)>=14&&minimum(full^mask(chosen))>=minimum(full)){doPass(r,p.id);return;}}
   doPlay(r,p.id,chosen.map(t=>t.id));
 }
 function roomFor(socket){const r=rooms.get(socket.data.roomCode);return r||null;}
@@ -218,7 +219,7 @@ function addBot(r){
   return true;
 }
 function nextRound(r){
-  if(!r.gameOver||r.round>=r.rounds)return false;
+  if(!r.roundOver||r.gameOver||r.round>=r.rounds)return false;
   r.round++;r.gameOver=false;beginRound(r);return true;
 }
 io.on("connection",socket=>{
@@ -244,19 +245,21 @@ io.on("connection",socket=>{
   socket.on("room:add-ai",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||r.started)return cb({ok:false,error:"방장만 AI를 추가할 수 있어."});if(!addBot(r))return cb({ok:false,error:"방이 가득 찼어."});broadcastRoom(r);cb({ok:true});});
   socket.on("room:start",(cb=()=>{})=>{
     const r=roomFor(socket);if(!r||r.hostId!==socket.id)return cb({ok:false,error:"방장만 시작할 수 있어."});
+    if(r.started)return cb({ok:false,error:"이미 시작했어."});
     if(r.players.size<2)return cb({ok:false,error:"최소 2명이 필요해. AI를 추가할 수도 있어."});
     if([...r.players.values()].some(p=>!p.ready))return cb({ok:false,error:"모든 플레이어가 준비해야 해."});
-    r.round=1;r.roundScores=[];r.players.forEach(p=>{p.coins=64;});beginRound(r);broadcastRoom(r);cb({ok:true});
+    while(r.players.size<4)addBot(r);r.round=1;r.roundScores=[];r.players.forEach(p=>{p.coins=64;});beginRound(r);broadcastRoom(r);cb({ok:true});
   });
   socket.on("game:play",(ids,cb=()=>{})=>{const r=roomFor(socket);if(!r)return cb({ok:false});const res=doPlay(r,socket.id,ids);cb(res);});
-  socket.on("game:pass",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.turnId!==socket.id)return cb({ok:false,error:"지금은 네 차례가 아니야."});doPass(r,socket.id);cb({ok:true});});
+  socket.on("game:pass",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||!r.trick||r.roundOver||r.turnId!==socket.id)return cb({ok:false,error:"지금은 네 차례가 아니야."});doPass(r,socket.id);cb({ok:true});});
   socket.on("game:hint",(_,cb=()=>{})=>{
     const r=roomFor(socket),p=r?.players.get(socket.id);if(!p||r.turnId!==p.id)return cb({ok:false,error:"네 차례에만 힌트를 볼 수 있어."});
     const moves=possibleMoves(p,r.trick).sort((a,b)=>a.length-b.length||compareEval(evaluate(a),evaluate(b)));
     if(!moves.length)return cb({ok:true,hint:"낼 수 있는 조합이 없어. 패스할 수 있어.",ids:[]});
     const pick=moves[0];cb({ok:true,hint:`추천 조합: ${evaluate(pick).name} · 타일 ${pick.length}개`,ids:pick.map(t=>t.id)});
   });
-  socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
+  socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver)return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
+  socket.on("game:again",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false});r.gameOver=false;r.round=1;r.roundScores=[];r.players.forEach(p=>p.coins=64);beginRound(r);cb({ok:true});});
   socket.on("disconnect",()=>{const r=roomFor(socket);if(!r)return;stopTimer(r);r.players.delete(socket.id);if(!r.players.size){rooms.delete(r.code);return;}if(r.hostId===socket.id){const next=[...r.players.values()].find(p=>!p.bot);if(next){r.hostId=next.id;next.host=true;}}broadcastRoom(r);});
 });
 server.listen(PORT,"0.0.0.0",()=>console.log(`Lexio server listening on ${PORT}`));
