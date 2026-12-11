@@ -134,7 +134,13 @@ function endRound(r,winnerId){
   r.roundScores.push(results);
   if(r.round>=r.rounds)r.gameOver=true;
   notifyStates(r);
-  if(!r.gameOver){nextRound(r);return;}
+  if(!r.gameOver){
+    r.nextRoundAt=Date.now()+5000;
+    io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:false,nextRoundAt:r.nextRoundAt});
+    const round=r.round;
+    setTimeout(()=>{if(rooms.get(r.code)===r&&r.players.size===4&&r.round===round&&r.roundOver&&!r.gameOver)nextRound(r);},5000);
+    return;
+  }
   io.to(r.code).emit("game:round-over",{round:r.round,results,gameOver:r.gameOver,final:[...r.players.values()].sort((a,b)=>b.coins-a.coins).map(p=>({name:p.name,coins:p.coins,place:1+[...r.players.values()].filter(q=>q.coins>p.coins).length}))});
 }
 function beginRound(r){
@@ -262,7 +268,7 @@ io.on("connection",socket=>{
     if(!moves.length)return cb({ok:true,hint:"낼 수 있는 조합이 없어. 패스할 수 있어.",ids:[]});
     const pick=moves[0];cb({ok:true,hint:`추천 조합: ${evaluate(pick).name} · 타일 ${pick.length}개`,ids:pick.map(t=>t.id)});
   });
-  socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver)return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
+  socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver||Date.now()<(r.nextRoundAt||0))return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
   socket.on("game:again",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false});r.gameOver=false;r.round=1;r.roundScores=[];r.players.forEach(p=>p.coins=64);beginRound(r);cb({ok:true});});
   socket.on("game:lobby",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false,error:"방장만 대기실로 돌아갈 수 있어."});stopTimer(r);r.started=false;r.gameOver=false;r.roundOver=false;r.round=0;r.trick=null;r.turnId=null;r.passed.clear();r.roundResults=[];r.roundScores=[];r.players.forEach(p=>{p.hand=[];p.coins=64;p.finished=false;p.ready=p.host||p.bot;});broadcastRoom(r);cb({ok:true});});
   socket.on("disconnect",()=>{const r=roomFor(socket);if(!r)return;stopTimer(r);r.players.delete(socket.id);if(!r.players.size){rooms.delete(r.code);return;}if(r.hostId===socket.id){const next=[...r.players.values()].find(p=>!p.bot);if(next){r.hostId=next.id;next.host=true;}}broadcastRoom(r);});
