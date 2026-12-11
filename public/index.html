@@ -45,7 +45,7 @@ body:has(#game:not(.hidden)) h1{margin:0 0 6px;font-size:30px}
 
 </section>
 <div id="modal" class="modal hidden"><div><h2 id="modalTitle"></h2><div id="modalBody"></div><div class="toolbar"><button id="modalClose">닫기</button><button class="hidden" id="againBtn">다시 하기</button><button class="alt hidden" id="lobbyBtn">대기실로</button></div></div></div>
-<div id="soundPanel" class="modal hidden"><div><h2>사운드 설정</h2><label>전체 음량<input type="range" id="master" min="0" max="100" value="80"></label><label>효과음<input type="range" id="effects" min="0" max="100" value="70"></label><label>족보 음성<input type="range" id="voice" min="0" max="100" value="80"></label><label><input type="checkbox" id="mute" style="width:auto"> 전체 음소거</label><button id="soundClose">닫기</button></div></div></main><script src="/socket.io/socket.io.js"></script><script>
+<div id="soundPanel" class="modal hidden"><div><h2>사운드 설정</h2><label>전체 음량<input type="range" id="master" min="0" max="100" value="80"></label><label>배경음악<input type="range" id="bgm" min="0" max="100" value="30"></label><label>효과음<input type="range" id="effects" min="0" max="100" value="70"></label><label>족보 음성<input type="range" id="voice" min="0" max="100" value="80"></label><label><input type="checkbox" id="mute" style="width:auto"> 전체 음소거</label><button id="soundClose">닫기</button></div></div></main><script src="/socket.io/socket.io.js"></script><script>
 (()=>{const $=id=>document.getElementById(id),socket=io();let myId=null,room=null,state=null,selected=new Set(),ready=false,host=false,sound=true,sortMode='number', coinChanges=new Map(), coinUntil=0;
 const msg=(id,t)=>$(id).textContent=t;const nick=()=>$('nickname').value.trim()||'플레이어';const show=(id)=>$(id).classList.remove('hidden');const hide=id=>$(id).classList.add('hidden');
 function sfx(kind){if(!sound||$("mute").checked)return;try{const C=window.AudioContext||window.webkitAudioContext,c=new C(),o=c.createOscillator(),g=c.createGain();o.connect(g);g.connect(c.destination);o.frequency.value=kind==='turn'?880:kind==='special'?1100:kind==='play'?660:440;g.gain.setValueAtTime(Math.max(.001,.12*volume("effects")),c.currentTime);g.gain.exponentialRampToValueAtTime(.001,c.currentTime+.18);o.start();o.stop(c.currentTime+.19);if(kind==='turn'&&'speechSynthesis'in window){speechSynthesis.cancel();speak('내 차례입니다');}}catch(e){}}
@@ -121,7 +121,16 @@ $('playBtn').onclick=()=>socket.emit('game:play',[...selected],r=>{if(!r.ok)msg(
 $('passBtn').onclick=()=>socket.emit('game:pass',{},r=>{if(!r.ok)msg('gameStatus',r.error);});
 
 const volume=k=>Number($('master').value)*Number($(k).value)/10000;
-for(const k of ['master','effects','voice','mute']){try{const v=localStorage.getItem('lexio-'+k);if(v!==null){if(k==='mute')$(k).checked=v==='true';else $(k).value=v;}}catch{}$(k).onchange=()=>{try{localStorage.setItem('lexio-'+k,k==='mute'?$(k).checked:$(k).value)}catch{}};}
+for(const k of ['master','effects','voice','mute','bgm']){try{const v=localStorage.getItem('lexio-'+k);if(v!==null){if(k==='mute')$(k).checked=v==='true';else $(k).value=v;}}catch{}$(k).onchange=()=>{try{localStorage.setItem('lexio-'+k,k==='mute'?$(k).checked:$(k).value)}catch{}};}
+const music=new Audio('/bgm.ogg');music.loop=true;music.preload='auto';
+let musicActive=false;
+function syncMusic(){music.volume=volume('bgm');music.muted=$('mute').checked;if(musicActive&&music.paused)music.play().catch(()=>{});}
+for(const k of ['master','bgm','mute'])$(k).addEventListener('input',syncMusic);
+socket.on('game:round-started',()=>{musicActive=true;syncMusic();});
+socket.on('room:update',r=>{if(!r.started){musicActive=false;music.pause();}});
+socket.on('disconnect',()=>{musicActive=false;music.pause();});
+document.addEventListener('pointerdown',()=>{if(musicActive)syncMusic();});
+syncMusic();
 $('soundBtn').onclick=()=>show('soundPanel');$('soundClose').onclick=()=>hide('soundPanel');
 function updateControls(){if(!state)return;const n=Math.max(0,Math.ceil((state.deadline-Date.now())/1000)),own=!state.roundOver&&state.turnId===myId&&n>0;const cards=state.hand.filter(t=>selected.has(t.id)),e=evaluate(cards),trick=state.trick?evaluate(state.trick.combo):null; $('playBtn').disabled=!own||!e||!!(trick&&(cards.length!==trick.combo.length||compareEval(e,trick)<=0));$('passBtn').disabled=!own||!state.trick;$('clearSelection').disabled=!selected.size;$('handArea').classList.toggle('active',own);for(const [id,mode] of [['sortNum','number'],['sortSuit','suit']]){$(id).classList.toggle('sort-active',sortMode===mode);$(id).setAttribute('aria-pressed',String(sortMode===mode));}msg('timer',state.roundOver?'0':n);$('timer').classList.toggle('urgent',!state.roundOver&&n<=5);msg('turnText',state.roundOver?'라운드 종료':state.turnId===myId?'내 차례':`${state.players.find(p=>p.id===state.turnId)?.name||'다른 플레이어'} 차례`);$('turnText').classList.toggle('own-turn',!state.roundOver&&state.turnId===myId);}
 setInterval(()=>{if(state){updateOpponentTimer();updateControls();showDelta($('myDelta'),myId);document.querySelectorAll('.delta[data-player]').forEach(el=>showDelta(el,el.dataset.player));}},150);
