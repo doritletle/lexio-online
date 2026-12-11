@@ -148,8 +148,8 @@ function beginRound(r){
   const active=[...r.players.values()];
   if(active.length!==4) throw new Error("Four players required");
   const deck=createDeck();
-  const per=Math.floor(deck.length/active.length);
-  active.forEach((p,i)=>{p.hand=deck.slice(i*per,(i+1)*per);p.finished=false;p.finishOrder=null;});
+  active.forEach(p=>{p.hand=[];p.finished=false;p.finishOrder=null;});
+  deck.forEach((tile,i)=>active[i%active.length].hand.push(tile));
   const starter=active.reduce((best,p)=>p.hand.some(t=>t.n===3&&t.s==="☁")?p:best,active[0]);
   r.turnId=starter.id;r.started=true;
   io.to(r.code).emit("game:round-started",{round:r.round,rounds:r.rounds,first:starter.name});
@@ -262,12 +262,6 @@ io.on("connection",socket=>{
   });
   socket.on("game:play",(ids,cb=()=>{})=>{const r=roomFor(socket);if(!r)return cb({ok:false});const res=doPlay(r,socket.id,ids);cb(res);});
   socket.on("game:pass",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||!r.trick||r.roundOver||r.turnId!==socket.id)return cb({ok:false,error:"지금은 네 차례가 아니야."});doPass(r,socket.id);cb({ok:true});});
-  socket.on("game:hint",(_,cb=()=>{})=>{
-    const r=roomFor(socket),p=r?.players.get(socket.id);if(!p||r.turnId!==p.id)return cb({ok:false,error:"네 차례에만 힌트를 볼 수 있어."});
-    const moves=possibleMoves(p,r.trick).sort((a,b)=>a.length-b.length||compareEval(evaluate(a),evaluate(b)));
-    if(!moves.length)return cb({ok:true,hint:"낼 수 있는 조합이 없어. 패스할 수 있어.",ids:[]});
-    const pick=moves[0];cb({ok:true,hint:`추천 조합: ${evaluate(pick).name} · 타일 ${pick.length}개`,ids:pick.map(t=>t.id)});
-  });
   socket.on("game:next-round",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.roundOver||r.gameOver||Date.now()<(r.nextRoundAt||0))return cb({ok:false,error:"방장만 다음 라운드를 시작할 수 있어."});if(r.round>=r.rounds)return cb({ok:false,error:"모든 라운드가 끝났어."});nextRound(r);cb({ok:true});});
   socket.on("game:again",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false});r.gameOver=false;r.round=1;r.roundScores=[];r.players.forEach(p=>p.coins=64);beginRound(r);cb({ok:true});});
   socket.on("game:lobby",(_,cb=()=>{})=>{const r=roomFor(socket);if(!r||r.hostId!==socket.id||!r.gameOver)return cb({ok:false,error:"방장만 대기실로 돌아갈 수 있어."});stopTimer(r);r.started=false;r.gameOver=false;r.roundOver=false;r.round=0;r.trick=null;r.turnId=null;r.passed.clear();r.roundResults=[];r.roundScores=[];r.players.forEach(p=>{p.hand=[];p.coins=64;p.finished=false;p.ready=p.host||p.bot;});broadcastRoom(r);cb({ok:true});});
